@@ -1,2 +1,4 @@
 ﻿sessions.db
+sessions_test.db
 __pycache__/
+features/extractor_backup.py
