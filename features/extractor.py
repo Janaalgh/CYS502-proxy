@@ -2,6 +2,9 @@
 import sqlite3
 import json
 import hashlib
+import ipaddress
+import urllib.request
+import urllib.parse
 from pathlib import Path
 from collections import defaultdict
 from http.cookies import SimpleCookie
@@ -32,9 +35,69 @@ def get_session_token(cookie_header, cookie_name=SESSION_COOKIE_NAME):
     return cookies[cookie_name].value
 
 
+def get_geolocation(ip, cache=None):
+    """
+    Return approximate geographic information for a public IP.
+    Private, loopback, and invalid IPs return unknown location.
+    """
+    unknown = {
+        "country": None,
+        "city": None,
+        "latitude": None,
+        "longitude": None
+    }
+
+    if cache is not None and ip in cache:
+        return cache[ip]
+
+    try:
+        address = ipaddress.ip_address(ip)
+        if not address.is_global:
+            result = unknown.copy()
+            if cache is not None:
+                cache[ip] = result
+            return result
+    except (ValueError, TypeError):
+        result = unknown.copy()
+        if cache is not None:
+            cache[ip] = result
+        return result
+
+    result = unknown.copy()
+
+    try:
+        url = (
+            "https://ipwho.is/"
+            + urllib.parse.quote(ip, safe="")
+        )
+
+        request = urllib.request.Request(
+            url,
+            headers={"User-Agent": "CYS502-FeatureExtractor/1.0"}
+        )
+
+        with urllib.request.urlopen(request, timeout=5) as response:
+            data = json.load(response)
+
+        if data.get("success") is True:
+            result = {
+                "country": data.get("country"),
+                "city": data.get("city"),
+                "latitude": data.get("latitude"),
+                "longitude": data.get("longitude")
+            }
+
+    except (OSError, ValueError, TypeError):
+        pass
+
+    if cache is not None:
+        cache[ip] = result
+
+    return result
+
+
 def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
     """Extract session features and individual request records."""
-
     if db_path is None:
         db_path = PROJECT_ROOT / "sessions.db"
 
@@ -58,7 +121,8 @@ def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
     for row in rows:
         record = dict(row)
         token = get_session_token(
-            record["token"], session_cookie_name
+            record["token"],
+            session_cookie_name
         )
 
         if not token:
@@ -67,6 +131,7 @@ def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
         sessions[token].append(record)
 
     results = []
+    geo_cache = {}
 
     for token, requests in sessions.items():
         timestamps = [r["timestamp"] for r in requests]
@@ -92,8 +157,13 @@ def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
             hash_value(agent) for agent in agents
         ]
 
-        # Preserve the timestamp, IP, and client information
-        # for each request in chronological order.
+        # Look up each unique IP only once per extraction run.
+        ip_geolocations = {
+            ip: get_geolocation(ip, geo_cache)
+            for ip in ips
+        }
+
+        # Preserve individual requests in chronological order.
         request_records = [
             {
                 "timestamp": r["timestamp"],
@@ -102,7 +172,8 @@ def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
                 "device_fingerprint": hash_value(
                     r["user_agent"]
                 ),
-                "endpoint": r["endpoint"]
+                "endpoint": r["endpoint"],
+                "geolocation": ip_geolocations[r["ip"]]
             }
             for r in requests
         ]
@@ -126,6 +197,7 @@ def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
             ),
             "first_seen": timestamps[0],
             "last_seen": timestamps[-1],
+            "ip_geolocations": ip_geolocations,
             "request_records": request_records
         })
 
