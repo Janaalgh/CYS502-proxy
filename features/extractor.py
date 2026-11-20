@@ -6,7 +6,6 @@ from pathlib import Path
 from collections import defaultdict
 from http.cookies import SimpleCookie
 
-
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SESSION_COOKIE_NAME = "session"
 
@@ -22,7 +21,6 @@ def get_session_token(cookie_header, cookie_name=SESSION_COOKIE_NAME):
         return None
 
     cookies = SimpleCookie()
-
     try:
         cookies.load(cookie_header)
     except Exception:
@@ -35,7 +33,7 @@ def get_session_token(cookie_header, cookie_name=SESSION_COOKIE_NAME):
 
 
 def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
-    """Extract session features from proxy request logs."""
+    """Extract session features and individual request records."""
 
     if db_path is None:
         db_path = PROJECT_ROOT / "sessions.db"
@@ -59,10 +57,8 @@ def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
 
     for row in rows:
         record = dict(row)
-
         token = get_session_token(
-            record["token"],
-            session_cookie_name
+            record["token"], session_cookie_name
         )
 
         if not token:
@@ -93,8 +89,22 @@ def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
         )
 
         device_fingerprints = [
-            hash_value(agent)
-            for agent in agents
+            hash_value(agent) for agent in agents
+        ]
+
+        # Preserve the timestamp, IP, and client information
+        # for each request in chronological order.
+        request_records = [
+            {
+                "timestamp": r["timestamp"],
+                "ip": r["ip"],
+                "user_agent": r["user_agent"],
+                "device_fingerprint": hash_value(
+                    r["user_agent"]
+                ),
+                "endpoint": r["endpoint"]
+            }
+            for r in requests
         ]
 
         results.append({
@@ -107,13 +117,16 @@ def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
             "user_agent_change_count": user_agent_change_count,
             "device_fingerprints": device_fingerprints,
             "unique_device_count": len(device_fingerprints),
-            "endpoints": [r["endpoint"] for r in requests],
+            "endpoints": [
+                r["endpoint"] for r in requests
+            ],
             "average_interval_seconds": (
                 sum(intervals) / len(intervals)
                 if intervals else None
             ),
             "first_seen": timestamps[0],
-            "last_seen": timestamps[-1]
+            "last_seen": timestamps[-1],
+            "request_records": request_records
         })
 
     return results
