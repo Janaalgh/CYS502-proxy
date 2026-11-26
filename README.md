@@ -1,4 +1,4 @@
-# CYS 502 — Behavior-Based Session Hijacking Detection and Automated Response
+# CYS 502 - Behavior-Based Session Hijacking Detection and Automated Response
 
 A reverse proxy that detects session hijacking from the behavior of each
 session and revokes stolen tokens automatically. All traffic passes through
