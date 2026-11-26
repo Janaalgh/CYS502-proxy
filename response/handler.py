@@ -66,6 +66,32 @@ def log_response_event(
         connection.close()
 
 
+def get_last_severity(session_id, db_path=None):
+    """Return the severity of the last logged event for a session."""
+
+    database = Path(db_path) if db_path else DEFAULT_DB_PATH
+
+    connection = sqlite3.connect(database)
+
+    try:
+        row = connection.execute("""
+            SELECT severity
+            FROM response_events
+            WHERE session_id = ?
+            ORDER BY id DESC
+            LIMIT 1
+        """, (session_id,)).fetchone()
+
+    except sqlite3.OperationalError:
+        # The response_events table does not exist yet
+        return None
+
+    finally:
+        connection.close()
+
+    return row[0] if row else None
+
+
 def process_risk_result(result, db_path=None):
     """
     Process the Risk Engine result and perform the recommended response.
@@ -102,6 +128,14 @@ def process_risk_result(result, db_path=None):
         print(f"Risk Score: {risk_score}")
         print(f"Severity: {severity}")
         print("Action: Session revoked")
+
+    elif severity == "MEDIUM":
+        action = "ALERT"
+
+        print("SECURITY WARNING: Suspicious session activity.")
+        print(f"Session ID: {session_id}")
+        print(f"Risk Score: {risk_score}")
+        print("Action: Alert raised, session kept active")
 
     else:
         action = "MONITORED"

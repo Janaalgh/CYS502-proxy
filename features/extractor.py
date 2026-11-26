@@ -12,10 +12,44 @@ from http.cookies import SimpleCookie
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SESSION_COOKIE_NAME = "session"
 
+# Lab-only locations for loopback test addresses, used to test impossible travel.
+# Remove these entries when the system runs on a real network.
+LAB_GEOLOCATIONS = {
+    "127.0.0.5": {
+        "country": "Saudi Arabia",
+        "city": "Riyadh",
+        "latitude": 24.7136,
+        "longitude": 46.6753
+    },
+    "127.0.0.6": {
+        "country": "United Kingdom",
+        "city": "London",
+        "latitude": 51.5072,
+        "longitude": -0.1276
+    }
+}
+
 
 def hash_value(value):
     """Hash a value without exposing the original session token."""
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def device_fingerprint(record):
+    """
+    Hash the client's User-Agent, Accept-Language, and header order.
+    Older databases without the extra columns fall back to the User-Agent only.
+    """
+    parts = [
+        record.get("user_agent") or "",
+        record.get("accept_language") or "",
+        record.get("header_order") or ""
+    ]
+
+    if not parts[1] and not parts[2]:
+        return hash_value(parts[0])
+
+    return hash_value("|".join(parts))
 
 
 def get_session_token(cookie_header, cookie_name=SESSION_COOKIE_NAME):
@@ -49,6 +83,13 @@ def get_geolocation(ip, cache=None):
 
     if cache is not None and ip in cache:
         return cache[ip]
+
+    # Simulated location for a lab test address.
+    if ip in LAB_GEOLOCATIONS:
+        result = dict(LAB_GEOLOCATIONS[ip])
+        if cache is not None:
+            cache[ip] = result
+        return result
 
     try:
         address = ipaddress.ip_address(ip)
@@ -96,8 +137,17 @@ def get_geolocation(ip, cache=None):
     return result
 
 
-def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
-    """Extract session features and individual request records."""
+def extract_features(
+    db_path=None,
+    session_cookie_name=SESSION_COOKIE_NAME,
+    only_token=None,
+    geo_cache=None
+):
+    """
+    Extract session features and individual request records.
+    Pass only_token to extract a single session, and geo_cache to reuse
+    location lookups between calls.
+    """
     if db_path is None:
         db_path = PROJECT_ROOT / "sessions.db"
 
@@ -108,11 +158,32 @@ def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
     conn.row_factory = sqlite3.Row
 
     try:
-        rows = conn.execute("""
-            SELECT timestamp, ip, user_agent, endpoint, token
-            FROM requests
-            ORDER BY timestamp
-        """).fetchall()
+        columns = {
+            row[1] for row in conn.execute("PRAGMA table_info(requests)")
+        }
+
+        # Databases created by the older sensor do not have these columns.
+        extra_columns = [
+            column if column in columns else f"'' AS {column}"
+            for column in ("accept_language", "header_order")
+        ]
+
+        query = (
+            "SELECT timestamp, ip, user_agent, endpoint, token, "
+            + ", ".join(extra_columns)
+            + " FROM requests"
+        )
+        parameters = ()
+
+        # Narrow the search first; the exact cookie match happens below.
+        if only_token:
+            query += " WHERE token LIKE ?"
+            parameters = (f"%{only_token}%",)
+
+        rows = conn.execute(
+            query + " ORDER BY timestamp",
+            parameters
+        ).fetchall()
     finally:
         conn.close()
 
@@ -128,10 +199,15 @@ def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
         if not token:
             continue
 
+        if only_token and token != only_token:
+            continue
+
         sessions[token].append(record)
 
     results = []
-    geo_cache = {}
+
+    if geo_cache is None:
+        geo_cache = {}
 
     for token, requests in sessions.items():
         timestamps = [r["timestamp"] for r in requests]
@@ -153,9 +229,9 @@ def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
             for i in range(1, len(requests))
         )
 
-        device_fingerprints = [
-            hash_value(agent) for agent in agents
-        ]
+        device_fingerprints = sorted(set(
+            device_fingerprint(r) for r in requests
+        ))
 
         # Look up each unique IP only once per extraction run.
         ip_geolocations = {
@@ -169,9 +245,7 @@ def extract_features(db_path=None, session_cookie_name=SESSION_COOKIE_NAME):
                 "timestamp": r["timestamp"],
                 "ip": r["ip"],
                 "user_agent": r["user_agent"],
-                "device_fingerprint": hash_value(
-                    r["user_agent"]
-                ),
+                "device_fingerprint": device_fingerprint(r),
                 "endpoint": r["endpoint"],
                 "geolocation": ip_geolocations[r["ip"]]
             }

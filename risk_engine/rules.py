@@ -140,6 +140,7 @@ def evaluate_baseline_deviations(
 def detect_parallel_token_reuse(
     request_records: Sequence[Mapping[str, Any]],
     window_seconds: float = 60.0,
+    require_different_device: bool = False,
 ) -> dict[str, Any]:
     """Flag rapid use of the same session token from different IP addresses.
 
@@ -147,6 +148,11 @@ def detect_parallel_token_reuse(
     represent uses of the same token. Because the current sensor logs request
     start timestamps (not request durations), this rule detects rapid multi-IP
     reuse within a time window; it cannot prove truly simultaneous requests.
+
+    With ``require_different_device=True``, a pair of requests is ignored when
+    both carry the same device fingerprint. This avoids flagging a user whose
+    device changes network, at the cost of missing an attacker who copies the
+    victim's full fingerprint and uses the token from a nearby location.
     """
     if isinstance(window_seconds, bool):
         raise TypeError("window_seconds must be a positive number")
@@ -167,6 +173,11 @@ def detect_parallel_token_reuse(
                 break
             if first["ip"] == second["ip"]:
                 continue
+            if require_different_device:
+                first_device = first["record"].get("device_fingerprint")
+                second_device = second["record"].get("device_fingerprint")
+                if first_device and first_device == second_device:
+                    continue
 
             ip_pair = tuple(sorted((first["ip"], second["ip"])))
             if ip_pair in findings_by_ip_pair:
@@ -265,6 +276,7 @@ def evaluate_session_rules(
     parallel_window_seconds: float = 60.0,
     max_travel_speed_kmh: float = 1000.0,
     minimum_travel_distance_km: float = 100.0,
+    parallel_require_new_device: bool = False,
 ) -> dict[str, Any]:
     """Run the available rules for one extracted session.
 
@@ -287,6 +299,7 @@ def evaluate_session_rules(
     parallel_result = detect_parallel_token_reuse(
         request_records,
         window_seconds=parallel_window_seconds,
+        require_different_device=parallel_require_new_device,
     )
     travel_result = detect_impossible_travel(
         request_records,

@@ -2,3 +2,6 @@
 sessions_test.db
 __pycache__/
 features/extractor_backup.py
+
+tests/results/
+tests/ground_truth.csv

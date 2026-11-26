@@ -42,10 +42,14 @@ Its main functions include:
 - Recording response actions in the `response_events` database table.
 - Returning the response result, including the action performed.
 
-The system supports two response actions:
+The system supports three response actions:
 
-- **MONITORED:** The session does not meet the revocation conditions.
-- **REVOKED:** The session meets the revocation conditions and is automatically revoked.
+- **MONITORED:** LOW risk. The session is kept active.
+- **ALERT:** MEDIUM risk. A warning is logged and shown on the dashboard, and the session is kept active.
+- **REVOKED:** HIGH or CRITICAL risk. The session is automatically revoked.
+
+`integration.run_detection_for_cookie()` evaluates the session that sent one request.
+The proxy calls it for every request, and a response event is logged only when the session's severity changes.
 
 ### 2. Dashboard Backend (`dashboard.py`)
 

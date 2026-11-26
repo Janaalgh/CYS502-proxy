@@ -17,6 +17,7 @@ from .config import (
     BASELINE_SIZE,
     MAX_TRAVEL_SPEED_KMH,
     MIN_TRAVEL_DISTANCE_KM,
+    PARALLEL_REUSE_REQUIRE_NEW_DEVICE,
     PARALLEL_REUSE_WINDOW_SECONDS,
 )
 from .rules import evaluate_baseline_deviations, evaluate_session_rules
@@ -102,6 +103,7 @@ def evaluate_session(
     parallel_window_seconds: float = PARALLEL_REUSE_WINDOW_SECONDS,
     max_travel_speed_kmh: float = MAX_TRAVEL_SPEED_KMH,
     minimum_travel_distance_km: float = MIN_TRAVEL_DISTANCE_KM,
+    parallel_require_new_device: bool = PARALLEL_REUSE_REQUIRE_NEW_DEVICE,
 ) -> dict[str, Any]:
     """Evaluate one extracted session and return its risk decision.
 
@@ -167,6 +169,7 @@ def evaluate_session(
         parallel_window_seconds=parallel_window_seconds,
         max_travel_speed_kmh=max_travel_speed_kmh,
         minimum_travel_distance_km=minimum_travel_distance_km,
+        parallel_require_new_device=parallel_require_new_device,
     )
 
     signals = _merge_signals(baseline_signals, rule_results.get("signals", []))

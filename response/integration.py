@@ -1,8 +1,12 @@
 
-from features.extractor import extract_features
+from features.extractor import extract_features, get_session_token
 from risk_engine.engine import evaluate_session
-from response.handler import process_risk_result
+from response.handler import process_risk_result, get_last_severity
 from risk_engine.revocation import register_session_id
+
+
+# Location lookups shared between per-request checks
+GEO_CACHE = {}
 
 
 def run_detection_pipeline(db_path=None):
@@ -51,6 +55,51 @@ def run_detection_pipeline(db_path=None):
     print("\nDetection pipeline completed.")
 
     return results
+
+
+def run_detection_for_cookie(cookie_header, db_path=None):
+    """
+    Evaluate only the session that sent the current request.
+    The proxy calls this for every request, so a hijacked
+    session can be stopped before the request reaches the app.
+    """
+
+    token = get_session_token(cookie_header)
+
+    if not token:
+        return None
+
+    sessions = extract_features(
+        db_path=db_path,
+        only_token=token,
+        geo_cache=GEO_CACHE
+    )
+
+    if not sessions:
+        return None
+
+    session = sessions[0]
+
+    register_session_id(
+        session["session_id"],
+        db_path=db_path
+    )
+
+    risk_result = evaluate_session(session)
+
+    # Log a response event only when the severity changes
+    last_severity = get_last_severity(
+        risk_result["session_id"],
+        db_path=db_path
+    )
+
+    if risk_result["severity"] != last_severity:
+        process_risk_result(
+            risk_result,
+            db_path=db_path
+        )
+
+    return risk_result
 
 
 if __name__ == "__main__":
