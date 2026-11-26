@@ -1,5 +1,3 @@
-﻿Girl 5 - Testing + Report
-
 # Testing and Evaluation
 
 ## Files
