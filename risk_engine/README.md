@@ -37,9 +37,7 @@ revoked.
 | HIGH | 40–69 | Revoke and alert |
 | CRITICAL | 70–100 | Revoke and alert |
 
-The weights and thresholds in `config.py` are initial values and are
-calibrated using the test results.
-
+The weights and thresholds in config.py are initial values chosen for the lab. The sensitivity analysis supports the HIGH-tier threshold; the weights were not re-tuned from the test results.
 ## Note
 
 Revocation stores only a SHA-256 hash of the session token, never the raw
