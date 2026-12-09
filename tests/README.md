@@ -6,6 +6,10 @@
 - `ground_truth.csv` is written by `scenarios.py`: session_id, scenario, label, attack_start.
 - `results/` holds the traffic log and every result table as CSV.
 
+Legitimate clients use a real browser TLS stack (via curl_cffi), so they have a browser JA4
+fingerprint. The attacker uses a plain Python TLS stack with a different JA4, so it is caught
+even when it copies every HTTP header.
+
 ## Scenarios
 
 | ID | Label | What happens |
@@ -18,15 +22,26 @@
 | S6 | check | Every request sent after a revocation must be blocked with 403 (measured across all sessions) |
 | S7 | attack | Full header clone replayed later from a distant location (lab addresses 127.0.0.5 Riyadh and 127.0.0.6 London) |
 | S8 | attack | Full header clone used while the victim is active, from a nearby network |
+| N2 | normal | Legitimate mobile user roaming across several networks |
+| N3 | normal | Legitimate VPN user whose exit location may change country |
 
 Different clients are simulated with loopback source addresses (127.x.x.x).
 
 ## How to run
 From the project root, with the web app and the sensor running and an empty database:
 
-1. Delete `sessions.db` and restart `python proxy/app.py` and `mitmdump -s proxy/sensor.py --listen-port 8080`.
-2. `python tests/scenarios.py --runs 10` (takes about 3 minutes; it waits 65 s before the later attacks).
-3. `python tests/evaluate.py`
+1. Delete `sessions.db` and restart the web app and the reverse proxy:
+
+       python3 proxy/app.py
+       mitmdump --mode reverse:http://127.0.0.1:5000 -p 8443 -s proxy/sensor.py --set connection_strategy=lazy
+
+2. Generate the traffic (it waits 65 s before the later attacks):
+
+       python3 tests/scenarios.py --runs 30
+
+3. Calculate the metrics:
+
+       python3 tests/evaluate.py
 
 If binding to 127.x.x.x addresses fails on Windows, run step 2 from WSL or Linux.
 
@@ -39,11 +54,14 @@ If binding to 127.x.x.x addresses fails on Windows, run step 2 from WSL or Linux
 - Revocation enforcement (S6) = requests blocked with 403 / requests sent after revocation.
 
 `evaluate.py` also replays the recorded sessions offline to compare the engine with a simple
-IP-change rule and with the original engine, to remove one rule at a time (ablation), and to
-try other revocation thresholds (sensitivity).
+IP-change rule, to remove one rule at a time (ablation), and to try other revocation
+thresholds (sensitivity).
 
 ## Limits of these tests
-- The traffic is scripted, so every run of a scenario produces the same score. Repeating a run
-  mainly checks that the system behaves the same way each time.
+- The traffic is scripted. The timing, request counts and source addresses are randomized, but
+  the risk score of a scenario is deterministic, so repeating a run mainly checks that the
+  system behaves the same way each time.
 - Loopback addresses simulate different clients on one machine; they are not a real network.
+- The attacker uses a plain Python TLS stack, so its JA4 differs from the browser clients. An
+  attacker that forges the victim's JA4 would not be caught by the device signal.
 - The scores reflect the scenarios defined here, not real user traffic.
