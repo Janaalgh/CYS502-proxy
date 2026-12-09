@@ -24,8 +24,7 @@ revoked.
 1. The first few requests of a session form its baseline (normal behavior).
 2. Each later request is compared with that baseline and with the whole session
    history.
-3. Each suspicious signal adds risk points. More than one signal must agree
-   before the score reaches the HIGH tier.
+3. Each suspicious signal adds risk points. No single weak signal (new IP, new device, new endpoint) reaches HIGH on its own; weak signals must combine. The two strong signals, parallel token reuse and impossible travel, each reach HIGH on their own. The device fingerprint includes the JA4 TLS fingerprint.
 4. A HIGH or CRITICAL score recommends revoking the session. The response
    module performs the actual revocation.
 
