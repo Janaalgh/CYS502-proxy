@@ -24,8 +24,7 @@ revoked.
 1. The first few requests of a session form its baseline (normal behavior).
 2. Each later request is compared with that baseline and with the whole session
    history.
-3. Each suspicious signal adds risk points. More than one signal must agree
-   before the score reaches the HIGH tier.
+3. Each suspicious signal adds risk points. No single weak signal (new IP, new device, new endpoint) reaches HIGH on its own; weak signals must combine. The two strong signals, parallel token reuse and impossible travel, each reach HIGH on their own. The device fingerprint includes the JA4 TLS fingerprint.
 4. A HIGH or CRITICAL score recommends revoking the session. The response
    module performs the actual revocation.
 
@@ -38,9 +37,7 @@ revoked.
 | HIGH | 40–69 | Revoke and alert |
 | CRITICAL | 70–100 | Revoke and alert |
 
-The weights and thresholds in `config.py` are initial values and are
-calibrated using the test results.
-
+The weights and thresholds in config.py are initial values chosen for the lab. The sensitivity analysis supports the HIGH-tier threshold; the weights were not re-tuned from the test results.
 ## Note
 
 Revocation stores only a SHA-256 hash of the session token, never the raw
