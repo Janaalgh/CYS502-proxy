@@ -37,17 +37,20 @@ def hash_value(value):
 
 def device_fingerprint(record):
     """
-    Hash the client's User-Agent, Accept-Language, and header order.
+    Hash the client's TLS JA3 fingerprint, User-Agent, Accept-Language, and
+    header order. The JA3 comes from the client's TLS library, so an attacker
+    who copies the victim's HTTP headers still produces a different fingerprint.
     Older databases without the extra columns fall back to the User-Agent only.
     """
     parts = [
+        record.get("ja4") or "",
         record.get("user_agent") or "",
         record.get("accept_language") or "",
         record.get("header_order") or ""
     ]
 
-    if not parts[1] and not parts[2]:
-        return hash_value(parts[0])
+    if not parts[0] and not parts[2] and not parts[3]:
+        return hash_value(parts[1])
 
     return hash_value("|".join(parts))
 
@@ -165,7 +168,7 @@ def extract_features(
         # Databases created by the older sensor do not have these columns.
         extra_columns = [
             column if column in columns else f"'' AS {column}"
-            for column in ("accept_language", "header_order")
+            for column in ("accept_language", "header_order", "ja4")
         ]
 
         query = (
