@@ -37,8 +37,8 @@ def hash_value(value):
 
 def device_fingerprint(record):
     """
-    Hash the client's TLS JA3 fingerprint, User-Agent, Accept-Language, and
-    header order. The JA3 comes from the client's TLS library, so an attacker
+    Hash the client's TLS JA4 fingerprint, User-Agent, Accept-Language, and
+    header order. The JA4 comes from the client's TLS library, so an attacker
     who copies the victim's HTTP headers still produces a different fingerprint.
     Older databases without the extra columns fall back to the User-Agent only.
     """
@@ -284,3 +284,4 @@ def extract_features(
 if __name__ == "__main__":
     features = extract_features()
     print(json.dumps(features, indent=2))
+

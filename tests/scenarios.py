@@ -2,8 +2,8 @@
 Generate labelled test traffic through the HTTPS reverse proxy.
 
 Legitimate clients use a real browser TLS stack (via curl_cffi impersonation),
-so they have a browser JA3 fingerprint. Attacker clients use a plain Python
-TLS stack, so they have a different JA3 even when they copy the victim's HTTP
+so they have a browser JA4 fingerprint. Attacker clients use a plain Python
+TLS stack, so they have a different JA4 even when they copy the victim's HTTP
 headers. The web app and the sensor must be running first:
 
     python3 proxy/app.py
@@ -44,7 +44,7 @@ RIYADH_IP = "127.0.0.5"
 LONDON_IP = "127.0.0.6"
 
 # The victim's browser identity. Legitimate sessions use a browser TLS stack;
-# the attacker can copy this User-Agent but cannot copy the browser's JA3.
+# the attacker can copy this User-Agent but cannot copy the browser's JA4.
 # JA4 sorts the ClientHello fields, so the fingerprint stays stable even
 # though recent Chrome shuffles its ClientHello order.
 VICTIM_IMPERSONATE = "chrome"
@@ -62,7 +62,7 @@ def rand_ip():
 
 
 def send_browser(path, source_ip, headers, cookie):
-    """Send a request from a real browser TLS stack (browser JA3)."""
+    """Send a request from a real browser TLS stack (browser JA4)."""
     cookies = {"session": cookie} if cookie else None
     response = browser_requests.get(
         BASE_URL + path,
@@ -78,7 +78,7 @@ def send_browser(path, source_ip, headers, cookie):
 
 
 def send_script(path, source_ip, headers, cookie):
-    """Send a request from a plain Python TLS stack (script JA3)."""
+    """Send a request from a plain Python TLS stack (script JA4)."""
     connection = http.client.HTTPSConnection(
         PROXY_HOST, PROXY_PORT, context=TLS_CONTEXT,
         source_address=(source_ip, 0), timeout=20,
@@ -278,3 +278,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

@@ -90,7 +90,10 @@ def compute_ja4(raw):
                     alpn = value[0] + value[-1]
             elif ext_type == 0x000d:               # signature_algorithms
                 list_length = _u16(body, 0)
-                signature_algorithms = [_u16(body, 2 + k) for k in range(0, list_length, 2)]
+                signature_algorithms = [
+                    _u16(body, 2 + k) for k in range(0, list_length, 2)
+                    if _u16(body, 2 + k) not in GREASE_VALUES
+                ]
             elif ext_type == 0x002b:               # supported_versions
                 list_length = body[0]
                 supported_versions = [

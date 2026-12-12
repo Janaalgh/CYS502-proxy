@@ -5,7 +5,8 @@
 This module is the entry point of the system. It runs a reverse proxy in front
 of the web application and captures every request for analysis. All client and
 attacker traffic passes through the proxy, so detection happens at the network
-layer without changing the application.
+layer without changing the application. The proxy also terminates TLS, so it can
+read each client's JA4 fingerprint.
 
 ## Files
 
@@ -13,7 +14,7 @@ layer without changing the application.
 | --- | --- |
 | `app.py` | A small Flask test application. It issues a session token at `/login` and serves the protected pages `/profile` and `/grades`. |
 | `sensor.py` | A mitmproxy add-on. It records each request in `sessions.db` and checks the session before the request reaches the application. |
-| `requirements.txt` | The Python packages the project needs (Flask and mitmproxy). |
+| `requirements.txt` | The Python packages the project needs (Flask, mitmproxy, and curl_cffi). |
 
 ## What the sensor records
 
@@ -21,7 +22,7 @@ For every request, the sensor stores one row in `sessions.db`, table
 `requests`, with these fields:
 
 ```
-timestamp, ip, user_agent, endpoint, token, accept_language, header_order
+timestamp, ip, user_agent, endpoint, token, accept_language, header_order, ja4
 ```
 
 These fields are the shared input for the Feature Extractor, so their names
@@ -40,5 +41,7 @@ Run from the project root so all parts share one `sessions.db`:
 
 ```
 python proxy/app.py
-mitmdump -s proxy/sensor.py --listen-port 8080
+mitmdump --mode reverse:http://127.0.0.1:5000 -p 8443 -s proxy/sensor.py --set connection_strategy=lazy
 ```
+
+Clients connect to the proxy over HTTPS at `https://127.0.0.1:8443`.

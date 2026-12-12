@@ -1,4 +1,4 @@
-﻿# Feature Extractor
+# Feature Extractor
 
 ## Overview
 This module extracts session-level behavioral features from HTTP request logs collected by the proxy sensor.
@@ -14,10 +14,9 @@ Required columns:
 - user_agent
 - endpoint
 - token (Cookie header)
-
-Optional columns (added by the current sensor):
 - accept_language
 - header_order
+- ja4 (client TLS JA4 fingerprint)
 
 ## Extracted Features
 - session_id: SHA-256 hash of the session cookie value
@@ -27,7 +26,7 @@ Optional columns (added by the current sensor):
 - ip_change_count: Number of IP changes
 - user_agents: Distinct User-Agent values
 - user_agent_change_count: Number of User-Agent changes
-- device_fingerprints: SHA-256 hashes of User-Agent, Accept-Language, and header order
+- device_fingerprints: SHA-256 hashes of the JA4 TLS fingerprint, User-Agent, Accept-Language, and header order
 - unique_device_count: Number of distinct device fingerprints
 - endpoints: Requested endpoints
 - average_interval_seconds: Average time between requests
@@ -53,13 +52,9 @@ The function returns a list of dictionaries suitable for JSON serialization.
 ## Configuration
 The default session cookie name is `session`.
 
-Update `SESSION\_COOKIE\_NAME` if the application uses a different cookie name.
-
 The database is expected at the project root by default.
 
 ## Limitations
-- Device fingerprints use User-Agent, Accept-Language, and the order of common headers. A client that copies all of these produces the same fingerprint.
-- JA3/JA4 TLS fingerprints are not collected.
+- The device fingerprint uses the JA4 TLS fingerprint, User-Agent, Accept-Language, and the order of common headers. Because JA4 comes from the client's TLS library, an attacker who copies all the HTTP headers still gets a different fingerprint unless they also use the same TLS stack.
 - Geolocation uses ipwho.is for public IPs. The lab addresses 127.0.0.5 and 127.0.0.6 have simulated locations for testing impossible travel.
 - Requests without the configured session cookie are skipped.
-- The Risk Engine integration has not yet been validated.
